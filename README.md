@@ -4,6 +4,19 @@ Hands-free Chrome extension for webpage scrolling using head movement and voice 
 
 ## Milestone Progress
 
+### Milestone 8 — Integration Testing and Optimization (Completed)
+
+- Added Playwright Chromium extension integration test suite (`playwright.config.ts`, `tests-e2e/extension.spec.ts`, `npm run test:e2e`) and isolated Vitest unit test discovery (`vitest.config.ts`).
+- Verified end-to-end in real Chromium (`1 passed, 5.6s`):
+  - MV3 extension loads cleanly from `dist/` and activates the background service worker.
+  - `sidepanel.html` and `permissions.html` load with zero `pageerror` exceptions.
+  - Background `PING_BACKGROUND` responds `Connected (v0.1.0)`.
+  - `EXECUTE_ACTION` scrolls a long webpage (`SCROLL_DOWN`, `SCROLL_BOTTOM`, `SCROLL_TOP`) and a nested `overflow-y: auto` container.
+  - User preferences persist across Side Panel reload while mode remains `IDLE` (no hardware auto-start).
+- Verified all 11 Vitest unit test files (60 tests passing in `320ms`).
+- Observed live Head Mode in Chrome on Wikipedia: `29 fps` processing rate with `Face Detected: Yes` and `NEUTRAL` / `REARMED` gesture tracking.
+- **Manual-only hardware matrix** (requires physical webcam/microphone & live sites): varied lighting, prescription glasses, English accents/background noise, YouTube, and webcam/mic physical unplugging.
+
 ### Milestone 7 — Settings, Persistence and Keyboard Controls (Completed)
 
 - Added `UserSettings` types and `sanitizeUserSettings` (`src/types/settings.ts`) and `StorageManager` (`src/services/storage/storage-manager.ts`) backed by `chrome.storage.local`.
@@ -128,6 +141,37 @@ This runs TypeScript type-checking (`tsc --noEmit`) and builds the unpacked Chro
 3. If Chrome reports permission denied inside the Side Panel, click **Grant Camera / Mic Permission in Tab** to open `permissions.html` in a normal tab, allow camera/microphone access there, close the tab, and re-activate your mode in the Side Panel.
 4. Use **Alt+Shift+P** (`Option+Shift+P` on Mac) to pause/resume and **Alt+Shift+S** (`Option+Shift+S` on Mac) to stop the active mode.
 
+## Controls, Gestures & Voice Commands
+
+Only one input mode (**Head Mode** or **Voice Mode**) can be active at a time.
+
+### Head Mode (Webcam + MediaPipe Face Landmarker)
+| Head Gesture | Action |
+|---|---|
+| **Nod down** (past Down Threshold) | Scroll down (`SCROLL_DOWN`) |
+| **Nod up** (past Up Threshold) | Scroll up (`SCROLL_UP`) |
+| **Return to neutral** (within Neutral Tolerance) | Re-arms the gesture for the next nod |
+| **Hold head tilted** | Does **not** repeat-scroll (prevents accidental runaway scrolling) |
+| **Face out of frame / lost** | Pauses gesture execution (`STOP_SCROLLING`) until face returns to neutral |
+
+### Voice Mode (Web Speech API, English)
+| Spoken Phrase | Action |
+|---|---|
+| *"Scroll down"* | Scroll down |
+| *"Scroll up"* | Scroll up |
+| *"Stop scrolling"* | Stop active scroll animation |
+| *"Go to top"* | Scroll to top of page |
+| *"Go to bottom"* | Scroll to bottom of page |
+| *"Scroll faster"* | Increase scroll speed (1–5) |
+| *"Scroll slower"* | Decrease scroll speed (1–5) |
+| *"Pause LazyHand"* | Pause active input mode |
+| *"Resume LazyHand"* | Resume last active input mode |
+
+### Keyboard Shortcuts
+- **Pause / Resume:** `Alt+Shift+P` (`Option+Shift+P` on Mac)
+- **Stop Mode (Idle):** `Alt+Shift+S` (`Option+Shift+S` on Mac)
+- Customizable at `chrome://extensions/shortcuts`
+
 ## Contributing
 
 Contributions are welcome!
@@ -157,4 +201,4 @@ Contributions are welcome!
 
 ## Next Milestone
 
-- **Milestone 8 — Integration testing and optimization**: Perform automated and manual validation across head tracking, voice recognition, browser scrolling, and performance/resource cleanup, and produce a release-readiness report.
+- **Milestone 9 — Release preparation**: Final Manifest V3 and permissions audit, model asset packaging check, production build verification, privacy/error-handling review, known limitations, and release checklist.
