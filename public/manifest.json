@@ -1,0 +1,50 @@
+{
+  "manifest_version": 3,
+  "name": "LazyHand",
+  "version": "0.1.0",
+  "description": "Hands-free webpage scrolling using head movement and voice commands.",
+  "permissions": [
+    "sidePanel",
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "action": {
+    "default_title": "Open LazyHand"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "commands": {
+    "toggle-pause": {
+      "suggested_key": {
+        "default": "Alt+Shift+P"
+      },
+      "description": "Pause or resume LazyHand"
+    },
+    "stop-mode": {
+      "suggested_key": {
+        "default": "Alt+Shift+S"
+      },
+      "description": "Stop active LazyHand mode"
+    }
+  }
+}
