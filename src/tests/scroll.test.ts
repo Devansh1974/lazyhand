@@ -135,17 +135,18 @@ describe('createScrollController', () => {
 });
 
 describe('handleContentMessage EXECUTE_ACTION', () => {
-  it('executes scroll action through injected controller', () => {
+  it('executes scroll action through injected controller', async () => {
     const fake = createFakeScrollEnv(100, 1000);
     const controller = createScrollController(fake.env);
 
-    const res = handleContentMessage(
+    const res = await handleContentMessage(
       {
         type: 'EXECUTE_ACTION',
         timestamp: 1000,
         payload: {
           action: 'SCROLL_DOWN',
           config: { distancePx: 250, speed: 3 },
+          showHud: false,
         },
       },
       controller

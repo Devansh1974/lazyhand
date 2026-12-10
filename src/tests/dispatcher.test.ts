@@ -92,7 +92,7 @@ describe('dispatchScrollAction', () => {
     });
 
     expect(res.ok).toBe(false);
-    expect(res.error).toBe('Invalid or unsupported scroll action.');
+    expect(res.error).toBe('Invalid or unsupported action.');
     expect(queryMock).not.toHaveBeenCalled();
   });
 

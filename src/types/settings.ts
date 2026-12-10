@@ -1,4 +1,10 @@
-import { DEFAULT_SCROLL_CONFIG, SCROLL_LIMITS, clampNumber } from './actions';
+import {
+  DEFAULT_SCROLL_CONFIG,
+  SCROLL_LIMITS,
+  clampNumber,
+  normalizeScrollConfig,
+  type ScrollConfig,
+} from './actions';
 import { DEFAULT_GESTURE_CONFIG } from './calibration';
 
 export type PreferredInputMode = 'HEAD' | 'VOICE';
@@ -17,6 +23,10 @@ export interface UserSettings {
   scrollSpeed: number;
   voiceLanguage: string;
   onboardingCompleted: boolean;
+  autoReaderEnabled: boolean;
+  enableHeadTiltMedia: boolean;
+  showHudToast: boolean;
+  siteProfiles: Record<string, ScrollConfig>;
 }
 
 export const SUPPORTED_VOICE_LANGUAGES = [
@@ -39,6 +49,10 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   scrollSpeed: DEFAULT_SCROLL_CONFIG.speed,
   voiceLanguage: 'en-US',
   onboardingCompleted: false,
+  autoReaderEnabled: false,
+  enableHeadTiltMedia: false,
+  showHudToast: true,
+  siteProfiles: {},
 };
 
 export function sanitizeUserSettings(
@@ -48,6 +62,7 @@ export function sanitizeUserSettings(
     return {
       ...DEFAULT_USER_SETTINGS,
       headSensitivity: { ...DEFAULT_USER_SETTINGS.headSensitivity },
+      siteProfiles: {},
     };
   }
 
@@ -102,6 +117,21 @@ export function sanitizeUserSettings(
       : DEFAULT_USER_SETTINGS.voiceLanguage;
 
   const onboardingCompleted = Boolean(raw.onboardingCompleted);
+  const autoReaderEnabled = Boolean(raw.autoReaderEnabled);
+  const enableHeadTiltMedia = Boolean(raw.enableHeadTiltMedia);
+  const showHudToast =
+    typeof raw.showHudToast === 'boolean'
+      ? raw.showHudToast
+      : DEFAULT_USER_SETTINGS.showHudToast;
+
+  const siteProfiles: Record<string, ScrollConfig> = {};
+  if (raw.siteProfiles && typeof raw.siteProfiles === 'object') {
+    for (const [host, cfg] of Object.entries(raw.siteProfiles)) {
+      if (typeof host === 'string' && host.trim().length > 0 && cfg) {
+        siteProfiles[host.trim().toLowerCase()] = normalizeScrollConfig(cfg);
+      }
+    }
+  }
 
   return {
     lastSelectedMode,
@@ -110,5 +140,9 @@ export function sanitizeUserSettings(
     scrollSpeed,
     voiceLanguage,
     onboardingCompleted,
+    autoReaderEnabled,
+    enableHeadTiltMedia,
+    showHudToast,
+    siteProfiles,
   };
 }

@@ -146,8 +146,8 @@ describe('handleContentMessage', () => {
     globalThis.document = originalDocument;
   });
 
-  it('responds to PING_CONTENT with page metadata', () => {
-    const res = handleContentMessage({
+  it('responds to PING_CONTENT with page metadata', async () => {
+    const res = await handleContentMessage({
       type: 'PING_CONTENT',
       timestamp: 1000,
     });
@@ -160,8 +160,8 @@ describe('handleContentMessage', () => {
     });
   });
 
-  it('rejects unsupported message types', () => {
-    const res = handleContentMessage({
+  it('rejects unsupported message types', async () => {
+    const res = await handleContentMessage({
       type: 'PING_BACKGROUND',
       timestamp: 1000,
     });

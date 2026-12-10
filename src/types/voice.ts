@@ -1,9 +1,7 @@
+import type { ExtensionActionType } from './actions';
+
 export type VoiceCommandAction =
-  | 'SCROLL_DOWN'
-  | 'SCROLL_UP'
-  | 'STOP_SCROLLING'
-  | 'SCROLL_TOP'
-  | 'SCROLL_BOTTOM'
+  | ExtensionActionType
   | 'INCREASE_SCROLL_SPEED'
   | 'DECREASE_SCROLL_SPEED'
   | 'PAUSE'

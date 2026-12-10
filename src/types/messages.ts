@@ -1,6 +1,6 @@
 import {
-  isScrollActionType,
-  type ScrollActionPayload,
+  isExtensionActionType,
+  type ActionPayload,
 } from './actions';
 
 export type MessageTarget = 'background' | 'content' | 'sidepanel';
@@ -23,7 +23,25 @@ export interface CheckContentConnectionMessage {
 export interface ExecuteActionMessage {
   type: 'EXECUTE_ACTION';
   timestamp: number;
-  payload: ScrollActionPayload;
+  payload: ActionPayload;
+}
+
+export interface GetActiveTabInfoMessage {
+  type: 'GET_ACTIVE_TAB_INFO';
+  timestamp: number;
+}
+
+export interface ActiveTabInfo {
+  tabId: number;
+  hostname: string | null;
+  url: string | null;
+  title: string | null;
+}
+
+export interface ShowHudMessage {
+  type: 'SHOW_HUD';
+  text: string;
+  timestamp: number;
 }
 
 export type ShortcutCommandId = 'toggle-pause' | 'stop-mode';
@@ -39,6 +57,8 @@ export type ExtensionMessage =
   | PingContentMessage
   | CheckContentConnectionMessage
   | ExecuteActionMessage
+  | GetActiveTabInfoMessage
+  | ShowHudMessage
   | CommandShortcutMessage;
 
 export interface ExtensionResponse<T = unknown> {
@@ -65,6 +85,8 @@ const VALID_MESSAGE_TYPES = new Set<string>([
   'PING_CONTENT',
   'CHECK_CONTENT_CONNECTION',
   'EXECUTE_ACTION',
+  'GET_ACTIVE_TAB_INFO',
+  'SHOW_HUD',
   'COMMAND_SHORTCUT',
 ]);
 
@@ -92,7 +114,11 @@ export function isExtensionMessage(value: unknown): value is ExtensionMessage {
       return false;
     }
     const actionPayload = payload as Record<string, unknown>;
-    return isScrollActionType(actionPayload.action);
+    return isExtensionActionType(actionPayload.action);
+  }
+
+  if (candidate.type === 'SHOW_HUD') {
+    return typeof candidate.text === 'string';
   }
 
   if (candidate.type === 'COMMAND_SHORTCUT') {

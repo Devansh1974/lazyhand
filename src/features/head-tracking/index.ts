@@ -1,4 +1,8 @@
 export {
+  AutoReaderController,
+  type AutoReaderOptions,
+} from './auto-reader';
+export {
   GestureActionBridge,
   mapGestureEventToAction,
   type GestureActionBridgeOptions,

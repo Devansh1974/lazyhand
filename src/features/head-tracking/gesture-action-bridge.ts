@@ -1,6 +1,6 @@
 import type {
-  ScrollActionPayload,
-  ScrollActionType,
+  ActionPayload,
+  ExtensionActionType,
   ScrollConfig,
   ScrollExecutionResult,
 } from '../../types/actions';
@@ -9,12 +9,16 @@ import type { ExtensionResponse } from '../../types/messages';
 
 export function mapGestureEventToAction(
   event: GestureEvent
-): ScrollActionType | null {
+): ExtensionActionType | null {
   switch (event.type) {
     case 'NOD_DOWN':
       return 'SCROLL_DOWN';
     case 'NOD_UP':
       return 'SCROLL_UP';
+    case 'TILT_RIGHT':
+      return 'VIDEO_SKIP_FORWARD';
+    case 'TILT_LEFT':
+      return 'VIDEO_REWIND';
     case 'FACE_LOST':
       return 'STOP_SCROLLING';
     case 'REARMED':
@@ -24,17 +28,18 @@ export function mapGestureEventToAction(
 
 export interface GestureActionBridgeOptions {
   sendAction: (
-    payload: ScrollActionPayload
+    payload: ActionPayload
   ) => Promise<ExtensionResponse<ScrollExecutionResult>>;
   getScrollConfig: () => ScrollConfig;
+  getShowHud?: () => boolean;
   onResult?: (
-    action: ScrollActionType,
+    action: ExtensionActionType,
     response: ExtensionResponse<ScrollExecutionResult>
   ) => void;
 }
 
 /**
- * Bridges discrete gesture events to typed scroll action dispatches,
+ * Bridges discrete gesture events to typed action dispatches,
  * preventing overlapping duplicate messages.
  */
 export class GestureActionBridge {
@@ -75,6 +80,7 @@ export class GestureActionBridge {
       const response = await this.options.sendAction({
         action,
         config: this.options.getScrollConfig(),
+        showHud: this.options.getShowHud?.() ?? true,
       });
       this.options.onResult?.(action, response);
       return response;

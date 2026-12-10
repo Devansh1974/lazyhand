@@ -30,14 +30,26 @@ export interface GestureConfig {
   maxYawDeviationDeg: number;
   /** Max roll deviation (deg) from neutral before suppressing nod gestures. */
   maxRollDeviationDeg: number;
+  /** Enable head roll tilt left/right for video rewind/skip. */
+  enableHeadTiltMedia: boolean;
+  /** Roll magnitude (deg) required to trigger tilt left/right media actions. */
+  tiltThresholdDeg: number;
 }
 
-export type GestureEventType = 'NOD_DOWN' | 'NOD_UP' | 'FACE_LOST' | 'REARMED';
+export type GestureEventType =
+  | 'NOD_DOWN'
+  | 'NOD_UP'
+  | 'TILT_LEFT'
+  | 'TILT_RIGHT'
+  | 'FACE_LOST'
+  | 'REARMED';
 
 export type GestureState =
   | 'NEUTRAL'
   | 'TRIGGERED_DOWN'
   | 'TRIGGERED_UP'
+  | 'TRIGGERED_TILT_LEFT'
+  | 'TRIGGERED_TILT_RIGHT'
   | 'PAUSED_FACE_LOST';
 
 export interface GestureEvent {
@@ -65,4 +77,6 @@ export const DEFAULT_GESTURE_CONFIG: GestureConfig = {
   faceLossTimeoutMs: 400,
   maxYawDeviationDeg: 25,
   maxRollDeviationDeg: 25,
+  enableHeadTiltMedia: false,
+  tiltThresholdDeg: 20,
 };

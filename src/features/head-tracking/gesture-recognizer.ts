@@ -11,7 +11,7 @@ import type { HeadPose } from './head-pose';
 
 /**
  * Converts continuous head-pose telemetry into discrete, non-repeating
- * nod gestures using EMA smoothing, hysteresis, cooldown, and face-loss pause.
+ * nod (and optional tilt) gestures using EMA smoothing, hysteresis, cooldown, and face-loss pause.
  */
 export class GestureRecognizer {
   private profile: CalibrationProfile;
@@ -110,11 +110,15 @@ export class GestureRecognizer {
       Math.round((this.smoothedPitch - this.profile.neutralPitch) * 100) / 100;
     this.lastDeltaPitch = deltaPitch;
 
-    const withinNeutralBand =
+    const signedDeltaRoll =
+      Math.round((this.smoothedRoll - this.profile.neutralRoll) * 100) / 100;
+    const withinNeutralPitch =
       Math.abs(deltaPitch) <= this.config.neutralToleranceDeg;
+    const withinNeutralRoll =
+      Math.abs(signedDeltaRoll) <= this.config.neutralToleranceDeg;
 
     if (this.state === 'PAUSED_FACE_LOST') {
-      if (withinNeutralBand) {
+      if (withinNeutralPitch) {
         this.state = 'NEUTRAL';
         return {
           type: 'REARMED',
@@ -127,7 +131,7 @@ export class GestureRecognizer {
     }
 
     if (this.state === 'TRIGGERED_DOWN' || this.state === 'TRIGGERED_UP') {
-      if (withinNeutralBand) {
+      if (withinNeutralPitch) {
         this.state = 'NEUTRAL';
         return {
           type: 'REARMED',
@@ -139,17 +143,54 @@ export class GestureRecognizer {
       return null;
     }
 
-    // Suppress nod triggers when head is turned or tilted significantly away from neutral
-    const deltaYaw = Math.abs(this.smoothedYaw - this.profile.neutralYaw);
-    const deltaRoll = Math.abs(this.smoothedRoll - this.profile.neutralRoll);
     if (
-      deltaYaw > this.config.maxYawDeviationDeg ||
-      deltaRoll > this.config.maxRollDeviationDeg
+      this.state === 'TRIGGERED_TILT_LEFT' ||
+      this.state === 'TRIGGERED_TILT_RIGHT'
     ) {
+      if (withinNeutralRoll) {
+        this.state = 'NEUTRAL';
+        return {
+          type: 'REARMED',
+          deltaPitch,
+          smoothedPitch: this.smoothedPitch,
+          timestamp,
+        };
+      }
+      return null;
+    }
+
+    const deltaYaw = Math.abs(this.smoothedYaw - this.profile.neutralYaw);
+    if (deltaYaw > this.config.maxYawDeviationDeg) {
       return null;
     }
 
     if (timestamp - this.lastTriggerTime < this.config.cooldownMs) {
+      return null;
+    }
+
+    // Optional head tilt left/right for media rewind/skip
+    if (this.config.enableHeadTiltMedia) {
+      if (signedDeltaRoll >= this.config.tiltThresholdDeg) {
+        this.state = 'TRIGGERED_TILT_RIGHT';
+        this.lastTriggerTime = timestamp;
+        return {
+          type: 'TILT_RIGHT',
+          deltaPitch,
+          smoothedPitch: this.smoothedPitch,
+          timestamp,
+        };
+      }
+      if (signedDeltaRoll <= -this.config.tiltThresholdDeg) {
+        this.state = 'TRIGGERED_TILT_LEFT';
+        this.lastTriggerTime = timestamp;
+        return {
+          type: 'TILT_LEFT',
+          deltaPitch,
+          smoothedPitch: this.smoothedPitch,
+          timestamp,
+        };
+      }
+    } else if (Math.abs(signedDeltaRoll) > this.config.maxRollDeviationDeg) {
       return null;
     }
 

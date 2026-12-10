@@ -1,1 +1,5 @@
-export { dispatchScrollAction, isRestrictedTabUrl } from './action-dispatcher';
+export {
+  dispatchAction,
+  dispatchScrollAction,
+  isRestrictedTabUrl,
+} from './action-dispatcher';

@@ -49,6 +49,7 @@ describe('GestureActionBridge', () => {
     expect(sendAction).toHaveBeenCalledWith({
       action: 'SCROLL_DOWN',
       config: { distancePx: 400, speed: 4 },
+      showHud: true,
     });
     expect(onResult).toHaveBeenCalledTimes(1);
   });

@@ -96,7 +96,7 @@ test.describe('LazyHand Extension Integration', () => {
         .getByRole('button', { name: 'Ping' })
         .first()
         .click();
-      await expect(sidePanelPage.getByText('Connected (v0.1.0)')).toBeVisible();
+      await expect(sidePanelPage.getByText('Connected (v0.2.0)')).toBeVisible();
 
       // Open permissions page and confirm it loads cleanly
       const permPage = await context.newPage();

@@ -150,22 +150,37 @@ Only one input mode (**Head Mode** or **Voice Mode**) can be active at a time.
 |---|---|
 | **Nod down** (past Down Threshold) | Scroll down (`SCROLL_DOWN`) |
 | **Nod up** (past Up Threshold) | Scroll up (`SCROLL_UP`) |
-| **Return to neutral** (within Neutral Tolerance) | Re-arms the gesture for the next nod |
-| **Hold head tilted** | Does **not** repeat-scroll (prevents accidental runaway scrolling) |
+| **Gentle downward tilt** (when **Auto-Reader** is ON) | Continuous slow reading scroll until neutral |
+| **Head tilt right** (when **Head Tilt Media** is ON) | Skip video forward +10s (`VIDEO_SKIP_FORWARD`) |
+| **Head tilt left** (when **Head Tilt Media** is ON) | Rewind video -10s (`VIDEO_REWIND`) |
+| **Return to neutral** (within Neutral Tolerance) | Re-arms the gesture for the next nod/tilt |
+| **Hold head tilted** | Does **not** repeat-scroll (unless Auto-Reader is ON) |
 | **Face out of frame / lost** | Pauses gesture execution (`STOP_SCROLLING`) until face returns to neutral |
 
 ### Voice Mode (Web Speech API, English)
-| Spoken Phrase | Action |
-|---|---|
-| *"Scroll down"* | Scroll down |
-| *"Scroll up"* | Scroll up |
-| *"Stop scrolling"* | Stop active scroll animation |
-| *"Go to top"* | Scroll to top of page |
-| *"Go to bottom"* | Scroll to bottom of page |
-| *"Scroll faster"* | Increase scroll speed (1–5) |
-| *"Scroll slower"* | Decrease scroll speed (1–5) |
-| *"Pause LazyHand"* | Pause active input mode |
-| *"Resume LazyHand"* | Resume last active input mode |
+| Spoken Phrase | Category | Action |
+|---|---|---|
+| *"Scroll down"* / *"Scroll up"* | Scrolling | Scroll page down or up |
+| *"Stop scrolling"* | Scrolling | Stop active scroll animation |
+| *"Go to top"* / *"Go to bottom"* | Scrolling | Jump to top or bottom of page |
+| *"Scroll faster"* / *"Scroll slower"* | Scrolling | Adjust scroll speed (1–5) |
+| *"Pause LazyHand"* / *"Resume LazyHand"* | Mode | Pause or resume active input mode |
+| *"Play video"* / *"Pause video"* | Video | Play or pause active HTML5 `<video>` |
+| *"Mute"* / *"Unmute"* | Video | Mute or unmute active `<video>` |
+| *"Skip forward"* / *"Rewind"* | Video | Seek +10s or -10s |
+| *"Fullscreen"* | Video | Toggle video fullscreen |
+| *"Next video"* | Video | Click next-video control (e.g., YouTube) |
+| *"Go back"* / *"Go forward"* | Browser | Navigate tab history back or forward |
+| *"Refresh page"* | Browser | Reload active tab |
+| *"Next tab"* / *"Previous tab"* | Browser | Switch to next or previous tab |
+| *"Close tab"* | Browser | Close active tab |
+
+### Additional Features (v0.2.0)
+- **Video & Media Controller** (`src/content/media-controller.ts`): Controls HTML5 `<video>` players (YouTube, Netflix, Coursera, etc.) for play/pause, mute/unmute, ±10s seek, fullscreen, and next video.
+- **Hands-Free Browser Navigation** (`src/core/action-dispatcher.ts`): Tab history back/forward, refresh, next/previous tab, and close tab via `chrome.tabs`.
+- **Auto-Reader Mode** (`src/features/head-tracking/auto-reader.ts`): Optional continuous slow-scroll reading mode on gentle downward head tilt.
+- **On-Page Visual HUD Toast** (`src/content/hud-toast.ts`): Non-intrusive, auto-fading bottom-right status pill on the active webpage.
+- **Per-Site Profiles & Custom Icons**: Save custom scroll distance/speed per hostname (`chrome.storage.local`) and custom 16×16, 48×48, and 128×128 PNG extension icons (`public/icons/`).
 
 ### Keyboard Shortcuts
 - **Pause / Resume:** `Alt+Shift+P` (`Option+Shift+P` on Mac)

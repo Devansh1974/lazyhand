@@ -4,6 +4,7 @@ import {
   type CalibrationStep,
 } from '../features/calibration';
 import {
+  AutoReaderController,
   GestureActionBridge,
   GestureRecognizer,
   HeadTracker,
@@ -21,6 +22,7 @@ import {
   DEFAULT_SCROLL_CONFIG,
   SCROLL_LIMITS,
   type ScrollActionType,
+  type ScrollConfig,
   type ScrollExecutionResult,
 } from '../types/actions';
 import {
@@ -33,6 +35,7 @@ import {
 } from '../types/calibration';
 import {
   isExtensionMessage,
+  type ActiveTabInfo,
   type BackgroundHealthData,
   type ContentHealthData,
 } from '../types/messages';
@@ -101,8 +104,28 @@ export default function App() {
   const [onboardingCompleted, setOnboardingCompleted] = useState<boolean>(
     DEFAULT_USER_SETTINGS.onboardingCompleted
   );
+  const [autoReaderEnabled, setAutoReaderEnabled] = useState<boolean>(
+    DEFAULT_USER_SETTINGS.autoReaderEnabled
+  );
+  const [enableHeadTiltMedia, setEnableHeadTiltMedia] = useState<boolean>(
+    DEFAULT_USER_SETTINGS.enableHeadTiltMedia
+  );
+  const [showHudToast, setShowHudToast] = useState<boolean>(
+    DEFAULT_USER_SETTINGS.showHudToast
+  );
+  const [siteProfiles, setSiteProfiles] = useState<
+    Record<string, ScrollConfig>
+  >(DEFAULT_USER_SETTINGS.siteProfiles);
+  const [activeHostname, setActiveHostname] = useState<string | null>(null);
+
   const voiceLanguageRef = useRef<string>(voiceLanguage);
   voiceLanguageRef.current = voiceLanguage;
+  const showHudToastRef = useRef<boolean>(showHudToast);
+  showHudToastRef.current = showHudToast;
+  const siteProfilesRef = useRef<Record<string, ScrollConfig>>(siteProfiles);
+  siteProfilesRef.current = siteProfiles;
+  const activeHostnameRef = useRef<string | null>(activeHostname);
+  activeHostnameRef.current = activeHostname;
 
   const [cameraStatus, setCameraStatus] = useState<CameraStatus>('idle');
   const [trackingError, setTrackingError] = useState<string | null>(null);
@@ -140,6 +163,34 @@ export default function App() {
   distanceRef.current = distancePx;
   speedRef.current = speed;
 
+  const getEffectiveScrollConfig = (): ScrollConfig => {
+    const host = activeHostnameRef.current;
+    if (host && siteProfilesRef.current[host]) {
+      return siteProfilesRef.current[host];
+    }
+    return {
+      distancePx: distanceRef.current,
+      speed: speedRef.current,
+    };
+  };
+
+  const autoReaderRef = useRef<AutoReaderController | null>(null);
+  if (!autoReaderRef.current) {
+    autoReaderRef.current = new AutoReaderController({
+      onScrollStep: () => {
+        void sendRuntimeMessage<ScrollExecutionResult>({
+          type: 'EXECUTE_ACTION',
+          timestamp: Date.now(),
+          payload: {
+            action: 'SCROLL_DOWN',
+            config: { distancePx: 140, speed: 2 },
+            showHud: false,
+          },
+        });
+      },
+    });
+  }
+
   const bridgeRef = useRef<GestureActionBridge | null>(null);
   if (!bridgeRef.current) {
     bridgeRef.current = new GestureActionBridge({
@@ -149,15 +200,13 @@ export default function App() {
           timestamp: Date.now(),
           payload,
         }),
-      getScrollConfig: () => ({
-        distancePx: distanceRef.current,
-        speed: speedRef.current,
-      }),
+      getScrollConfig: getEffectiveScrollConfig,
+      getShowHud: () => showHudToastRef.current,
       onResult: (action, response) => {
         if (response.ok && response.data) {
           setScrollStatus({
             status: 'success',
-            message: `Head -> ${action}: y=${Math.round(response.data.scrollY)} / ${Math.round(response.data.maxScrollY)}`,
+            message: `Head -> ${action}: ${response.data.detail ?? `y=${Math.round(response.data.scrollY)} / ${Math.round(response.data.maxScrollY)}`}`,
           });
         } else {
           setScrollStatus({
@@ -207,26 +256,20 @@ export default function App() {
         await modeManagerRef.current?.resume();
         return;
 
-      case 'SCROLL_DOWN':
-      case 'SCROLL_UP':
-      case 'STOP_SCROLLING':
-      case 'SCROLL_TOP':
-      case 'SCROLL_BOTTOM': {
+      default: {
         const response = await sendRuntimeMessage<ScrollExecutionResult>({
           type: 'EXECUTE_ACTION',
           timestamp: Date.now(),
           payload: {
             action: event.command,
-            config: {
-              distancePx: distanceRef.current,
-              speed: speedRef.current,
-            },
+            config: getEffectiveScrollConfig(),
+            showHud: showHudToastRef.current,
           },
         });
         if (response.ok && response.data) {
           setScrollStatus({
             status: 'success',
-            message: `Voice -> ${event.command}: y=${Math.round(response.data.scrollY)} / ${Math.round(response.data.maxScrollY)}`,
+            message: `Voice -> ${event.command}: ${response.data.detail ?? `y=${Math.round(response.data.scrollY)} / ${Math.round(response.data.maxScrollY)}`}`,
           });
         } else {
           setScrollStatus({
@@ -274,11 +317,19 @@ export default function App() {
                 frame.pose,
                 frame.timestamp
               );
+              const nextDelta = recognizerRef.current.getLastDeltaPitch();
               setGestureState(recognizerRef.current.getState());
-              setDeltaPitch(recognizerRef.current.getLastDeltaPitch());
+              setDeltaPitch(nextDelta);
+
               if (event) {
                 setLastGesture(event);
                 void bridgeRef.current?.handleGestureEvent(event);
+              } else if (recognizerRef.current.getState() === 'NEUTRAL') {
+                autoReaderRef.current?.processDeltaPitch(
+                  nextDelta,
+                  frame.faceDetected,
+                  frame.timestamp
+                );
               }
             },
             onError: (message) => {
@@ -340,14 +391,32 @@ export default function App() {
       setSpeed(loadedSettings.scrollSpeed);
       setVoiceLanguage(loadedSettings.voiceLanguage);
       setOnboardingCompleted(loadedSettings.onboardingCompleted);
+      setAutoReaderEnabled(loadedSettings.autoReaderEnabled);
+      setEnableHeadTiltMedia(loadedSettings.enableHeadTiltMedia);
+      setShowHudToast(loadedSettings.showHudToast);
+      setSiteProfiles(loadedSettings.siteProfiles);
+      autoReaderRef.current?.setEnabled(loadedSettings.autoReaderEnabled);
 
       const mergedGestureConfig = {
         ...DEFAULT_GESTURE_CONFIG,
         ...loadedSettings.headSensitivity,
+        enableHeadTiltMedia: loadedSettings.enableHeadTiltMedia,
       };
       recognizerRef.current.updateConfig(mergedGestureConfig);
       setGestureConfig(mergedGestureConfig);
     });
+
+    const refreshActiveSite = (): void => {
+      void sendRuntimeMessage<ActiveTabInfo>({
+        type: 'GET_ACTIVE_TAB_INFO',
+        timestamp: Date.now(),
+      }).then((res) => {
+        if (res.ok && res.data) {
+          setActiveHostname(res.data.hostname);
+        }
+      });
+    };
+    refreshActiveSite();
 
     const handleRuntimeShortcut = (message: unknown): void => {
       if (!isExtensionMessage(message) || message.type !== 'COMMAND_SHORTCUT') {
@@ -424,15 +493,49 @@ export default function App() {
     setSpeed(resetSettings.scrollSpeed);
     setVoiceLanguage(resetSettings.voiceLanguage);
     setOnboardingCompleted(resetSettings.onboardingCompleted);
+    setAutoReaderEnabled(resetSettings.autoReaderEnabled);
+    setEnableHeadTiltMedia(resetSettings.enableHeadTiltMedia);
+    setShowHudToast(resetSettings.showHudToast);
+    setSiteProfiles(resetSettings.siteProfiles);
+    autoReaderRef.current?.setEnabled(resetSettings.autoReaderEnabled);
 
     const nextGesture = {
       ...DEFAULT_GESTURE_CONFIG,
       ...resetSettings.headSensitivity,
+      enableHeadTiltMedia: resetSettings.enableHeadTiltMedia,
     };
     recognizerRef.current.updateProfile(resetProfile);
     recognizerRef.current.updateConfig(nextGesture);
     recognizerRef.current.reset();
     setGestureConfig(nextGesture);
+  };
+
+  const handleRefreshSite = async (): Promise<void> => {
+    const res = await sendRuntimeMessage<ActiveTabInfo>({
+      type: 'GET_ACTIVE_TAB_INFO',
+      timestamp: Date.now(),
+    });
+    if (res.ok && res.data) {
+      setActiveHostname(res.data.hostname);
+    }
+  };
+
+  const handleSaveSiteProfile = async (): Promise<void> => {
+    if (!activeHostname) return;
+    const nextProfiles = {
+      ...siteProfiles,
+      [activeHostname]: { distancePx, speed },
+    };
+    setSiteProfiles(nextProfiles);
+    await storageRef.current.update({ siteProfiles: nextProfiles });
+  };
+
+  const handleClearSiteProfile = async (): Promise<void> => {
+    if (!activeHostname || !siteProfiles[activeHostname]) return;
+    const nextProfiles = { ...siteProfiles };
+    delete nextProfiles[activeHostname];
+    setSiteProfiles(nextProfiles);
+    await storageRef.current.update({ siteProfiles: nextProfiles });
   };
 
   const handleStartCalibration = (): void => {
@@ -955,6 +1058,56 @@ export default function App() {
             />
           </label>
         </div>
+
+        <div className="space-y-1.5 border-t border-slate-800 pt-2 text-xs text-slate-300">
+          <label className="flex items-center justify-between gap-2">
+            <span>Auto-Reader (gentle tilt slow-scroll)</span>
+            <input
+              type="checkbox"
+              checked={autoReaderEnabled}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setAutoReaderEnabled(checked);
+                autoReaderRef.current?.setEnabled(checked);
+                void storageRef.current.update({ autoReaderEnabled: checked });
+              }}
+              className="accent-blue-500"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-2">
+            <span>Head Tilt Media (left/right ±10s)</span>
+            <input
+              type="checkbox"
+              checked={enableHeadTiltMedia}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setEnableHeadTiltMedia(checked);
+                recognizerRef.current.updateConfig({
+                  enableHeadTiltMedia: checked,
+                });
+                void storageRef.current.update({
+                  enableHeadTiltMedia: checked,
+                });
+              }}
+              className="accent-blue-500"
+            />
+          </label>
+
+          <label className="flex items-center justify-between gap-2">
+            <span>On-Page HUD Toast</span>
+            <input
+              type="checkbox"
+              checked={showHudToast}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                setShowHudToast(checked);
+                void storageRef.current.update({ showHudToast: checked });
+              }}
+              className="accent-blue-500"
+            />
+          </label>
+        </div>
       </section>
 
       <section className="mb-4 space-y-3 rounded border border-slate-800 bg-slate-900 p-3">
@@ -1042,6 +1195,42 @@ export default function App() {
         >
           Stop Scrolling
         </button>
+
+        <div className="space-y-1.5 border-t border-slate-800 pt-2 text-xs">
+          <div className="flex items-center justify-between text-slate-400">
+            <span className="truncate font-mono">
+              Site: {activeHostname ?? '—'}
+              {activeHostname && siteProfiles[activeHostname] ? ' (custom)' : ''}
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleRefreshSite()}
+              className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
+            >
+              Detect
+            </button>
+          </div>
+          {activeHostname && (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => void handleSaveSiteProfile()}
+                className="flex-1 rounded bg-slate-700 px-2 py-1 text-[11px] font-medium text-white hover:bg-slate-600"
+              >
+                Save for Site
+              </button>
+              {siteProfiles[activeHostname] && (
+                <button
+                  type="button"
+                  onClick={() => void handleClearSiteProfile()}
+                  className="rounded bg-slate-800 px-2 py-1 text-[11px] text-rose-300 hover:bg-slate-700"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          )}
+        </div>
 
         <p
           className={`break-words text-xs ${

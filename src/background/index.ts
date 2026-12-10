@@ -3,6 +3,7 @@ import { sendTabMessage } from '../services/messaging/runtime';
 import type { ScrollExecutionResult } from '../types/actions';
 import {
   isExtensionMessage,
+  type ActiveTabInfo,
   type BackgroundHealthData,
   type ContentHealthData,
   type ExtensionResponse,
@@ -25,7 +26,10 @@ export async function handleBackgroundMessage(
   message: unknown
 ): Promise<
   ExtensionResponse<
-    BackgroundHealthData | ContentHealthData | ScrollExecutionResult
+    | BackgroundHealthData
+    | ContentHealthData
+    | ScrollExecutionResult
+    | ActiveTabInfo
   >
 > {
   if (!isExtensionMessage(message)) {
@@ -88,6 +92,38 @@ export async function handleBackgroundMessage(
 
     case 'EXECUTE_ACTION': {
       return dispatchScrollAction(message.payload);
+    }
+
+    case 'GET_ACTIVE_TAB_INFO': {
+      try {
+        const tabs = await chrome.tabs.query({
+          active: true,
+          lastFocusedWindow: true,
+        });
+        const activeTab = tabs[0];
+        if (!activeTab || activeTab.id === undefined) {
+          return { ok: false, error: 'No active browser tab found.' };
+        }
+        let hostname: string | null = null;
+        if (activeTab.url) {
+          try {
+            hostname = new URL(activeTab.url).hostname || null;
+          } catch {
+            hostname = null;
+          }
+        }
+        return {
+          ok: true,
+          data: {
+            tabId: activeTab.id,
+            hostname,
+            url: activeTab.url ?? null,
+            title: activeTab.title ?? null,
+          },
+        };
+      } catch (error) {
+        return { ok: false, error: formatError(error) };
+      }
     }
 
     default:
