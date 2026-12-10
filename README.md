@@ -4,6 +4,13 @@ Hands-free Chrome extension for webpage scrolling using head movement and voice 
 
 ## Milestone Progress
 
+### Milestone 9 — Release Preparation (Completed)
+
+- Audited `public/manifest.json` (MV3): removed redundant `activeTab` permission, keeping minimal `["sidePanel", "storage", "scripting"]` + `host_permissions: ["http://*/*", "https://*/*"]`.
+- Verified local asset packaging (`dist/icons/icon-{16,48,128}.png`, `dist/mediapipe/models/face_landmarker.task`, `dist/mediapipe/wasm/*`) and confirmed zero dev-only or remote executable URLs in `dist/`.
+- Verified full production build (`npm run build`), Vitest unit suite (`67/67`), and Playwright Chromium E2E suite (`1/1`).
+- Documented known limitations and Chrome Web Store release checklist.
+
 ### Milestone 8 — Integration Testing and Optimization (Completed)
 
 - Added Playwright Chromium extension integration test suite (`playwright.config.ts`, `tests-e2e/extension.spec.ts`, `npm run test:e2e`) and isolated Vitest unit test discovery (`vitest.config.ts`).
@@ -208,12 +215,19 @@ Contributions are welcome!
 
 - **Devansh Singh** ([@Devansh1974](https://github.com/Devansh1974))
 
-## Known Issues
+## Known Limitations
 
-- Extension icons are omitted in Milestone 0 (Chrome uses the default placeholder icon).
-- Tabs that were already open before loading the unpacked extension must be refreshed for the content script to be active.
-- Restricted browser pages (`chrome://`, Chrome Web Store) do not allow content scripts and will report that the content script is unreachable.
+- **Chrome Side Panel permission prompt:** Chrome blocks `getUserMedia` permission popups inside a Side Panel; users must click **Grant Camera / Mic Permission in Tab** once in `permissions.html` so Chrome grants origin access.
+- **Voice Mode internet requirement:** Chrome's Web Speech API transmits audio to remote Google speech recognition servers and requires an active internet connection.
+- **Restricted browser pages:** `chrome://`, `chrome-extension://`, and Chrome Web Store pages cannot be scrolled or injected into by content scripts.
+- **Bundle size:** Bundling MediaPipe WASM and `face_landmarker.task` locally keeps inference 100% offline/private but makes `dist/` ~33 MB.
 
-## Next Milestone
+## Chrome Web Store Release Checklist
 
-- **Milestone 9 — Release preparation**: Final Manifest V3 and permissions audit, model asset packaging check, production build verification, privacy/error-handling review, known limitations, and release checklist.
+- [x] Manifest V3 valid with minimal permissions (`sidePanel`, `storage`, `scripting`)
+- [x] Custom `16×16`, `48×48`, and `128×128` PNG icons included
+- [x] MediaPipe WASM and `face_landmarker.task` packaged locally (no remote executable JS)
+- [x] Zero `localhost` / dev-only URLs in `dist/`
+- [x] Strict mode exclusivity enforced (`ModeManager`) and tracks released on stop/panel close
+- [x] Unit tests (`67/67`) and Playwright E2E (`1/1`) passing on production `dist/`
+- [ ] Prepare store listing screenshots, promotional banner, and hosted privacy policy URL before submitting to Chrome Web Store Developer Dashboard

@@ -11,7 +11,6 @@
   "permissions": [
     "sidePanel",
     "storage",
-    "activeTab",
     "scripting"
   ],
   "host_permissions": [
