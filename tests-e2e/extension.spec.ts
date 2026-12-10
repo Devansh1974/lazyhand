@@ -90,7 +90,10 @@ test.describe('LazyHand Extension Integration', () => {
         sidePanelPage.getByRole('heading', { name: 'LazyHand' })
       ).toBeVisible();
 
-      // Ping Background Service Worker
+      // Expand Diagnostics and Ping Background Service Worker
+      await sidePanelPage
+        .getByText('Shortcuts, Diagnostics & Reset')
+        .click();
       await sidePanelPage
         .locator('div', { hasText: 'Background Service Worker' })
         .getByRole('button', { name: 'Ping' })

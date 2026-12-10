@@ -55,7 +55,7 @@ interface DiagnosticState {
 }
 
 const CALIBRATION_INSTRUCTIONS: Record<CalibrationStep, string> = {
-  idle: 'Run calibration to personalize neutral position and nod thresholds.',
+  idle: 'Personalize neutral head position and nod thresholds.',
   neutral: 'Look straight ahead comfortably, then click Capture Neutral.',
   down: 'Nod comfortably down and hold briefly, then click Capture Down.',
   up: 'Tilt comfortably up and hold briefly, then click Capture Up.',
@@ -70,13 +70,15 @@ export default function App() {
     error: null,
   });
 
+  const [showCommandsModal, setShowCommandsModal] = useState(false);
+
   const [distancePx, setDistancePx] = useState<number>(
     DEFAULT_SCROLL_CONFIG.distancePx
   );
   const [speed, setSpeed] = useState<number>(DEFAULT_SCROLL_CONFIG.speed);
   const [scrollStatus, setScrollStatus] = useState<DiagnosticState>({
     status: 'idle',
-    message: 'Ready to test scroll actions',
+    message: 'Ready',
   });
   const [bgStatus, setBgStatus] = useState<DiagnosticState>({
     status: 'idle',
@@ -418,6 +420,21 @@ export default function App() {
     };
     refreshActiveSite();
 
+    const handleTabActivated = (): void => refreshActiveSite();
+    const handleTabUpdated = (
+      _tabId: number,
+      changeInfo: chrome.tabs.OnUpdatedInfo
+    ): void => {
+      if (changeInfo.status === 'complete' || changeInfo.url) {
+        refreshActiveSite();
+      }
+    };
+
+    if (typeof chrome !== 'undefined' && chrome.tabs?.onActivated) {
+      chrome.tabs.onActivated.addListener(handleTabActivated);
+      chrome.tabs.onUpdated.addListener(handleTabUpdated);
+    }
+
     const handleRuntimeShortcut = (message: unknown): void => {
       if (!isExtensionMessage(message) || message.type !== 'COMMAND_SHORTCUT') {
         return;
@@ -439,6 +456,10 @@ export default function App() {
     }
 
     return () => {
+      if (typeof chrome !== 'undefined' && chrome.tabs?.onActivated) {
+        chrome.tabs.onActivated.removeListener(handleTabActivated);
+        chrome.tabs.onUpdated.removeListener(handleTabUpdated);
+      }
       if (typeof chrome !== 'undefined' && chrome.runtime?.onMessage) {
         chrome.runtime.onMessage.removeListener(handleRuntimeShortcut);
       }
@@ -595,7 +616,8 @@ export default function App() {
         timestamp: Date.now(),
         payload: {
           action,
-          config: { distancePx, speed },
+          config: getEffectiveScrollConfig(),
+          showHud: showHudToast,
         },
       });
 
@@ -674,34 +696,103 @@ export default function App() {
   const isPaused = modeState.mode === 'PAUSED';
 
   return (
-    <main className="min-h-screen bg-slate-950 p-4 text-slate-100">
-      <header className="mb-4 border-b border-slate-800 pb-3">
-        <div className="flex items-center justify-between">
-          <h1 className="text-lg font-semibold tracking-tight">LazyHand</h1>
-          <span
-            className={`rounded px-2 py-0.5 font-mono text-xs ${
-              isHeadActive
-                ? 'bg-emerald-900/70 text-emerald-300'
-                : isVoiceActive
-                  ? 'bg-indigo-900/70 text-indigo-300'
-                  : isPaused
-                    ? 'bg-amber-900/70 text-amber-300'
-                    : modeState.mode === 'ERROR'
-                      ? 'bg-rose-900/70 text-rose-300'
-                      : 'bg-slate-800 text-slate-300'
+    <main className="min-h-screen bg-slate-950 p-3.5 text-slate-100">
+      <header className="mb-3.5 flex items-center justify-between border-b border-slate-800/80 pb-3">
+        <div>
+          <h1 className="text-base font-semibold tracking-tight text-white">
+            LazyHand
+          </h1>
+          <p className="text-[11px] text-slate-400">
+            Hands-free head &amp; voice control
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            title="View all gestures & voice commands"
+            aria-label="Commands Guide"
+            onClick={() => setShowCommandsModal((prev) => !prev)}
+            className={`flex h-7 w-7 items-center justify-center rounded-lg border text-xs font-semibold transition ${
+              showCommandsModal
+                ? 'border-indigo-500 bg-indigo-600 text-white'
+                : 'border-slate-700/80 bg-slate-900 text-slate-300 hover:border-slate-600 hover:text-white'
             }`}
           >
-            {modeState.isTransitioning ? 'SWITCHING...' : modeState.mode}
+            ?
+          </button>
+
+          <span
+            className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+              isHeadActive || isVoiceActive
+                ? 'border-emerald-500/40 bg-emerald-950/60 text-emerald-300'
+                : isPaused
+                  ? 'border-slate-600 bg-slate-800 text-slate-200'
+                  : modeState.mode === 'ERROR'
+                    ? 'border-rose-500/40 bg-rose-950/60 text-rose-300'
+                    : 'border-slate-700 bg-slate-900 text-slate-400'
+            }`}
+          >
+            {modeState.isTransitioning ? 'SWITCHING' : modeState.mode}
           </span>
         </div>
-        <p className="mt-1 text-xs text-slate-400">
-          Milestone 7 — Settings, Persistence & Shortcuts
-        </p>
       </header>
 
+      {showCommandsModal && (
+        <section className="mb-3.5 space-y-2.5 rounded-xl border border-indigo-500/40 bg-slate-900 p-3 text-xs">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold text-indigo-300">
+              Commands &amp; Gestures Guide
+            </h2>
+            <button
+              type="button"
+              onClick={() => setShowCommandsModal(false)}
+              className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-slate-700"
+            >
+              Close
+            </button>
+          </div>
+
+          <div className="space-y-1">
+            <p className="font-medium text-slate-200">Head Mode</p>
+            <ul className="space-y-0.5 text-[11px] text-slate-400">
+              <li>• Nod down / up → Scroll down / up</li>
+              <li>• Return to neutral → Re-arm next gesture</li>
+              <li>• Gentle down tilt (Auto-Reader ON) → Slow auto-scroll</li>
+              <li>• Tilt left / right (Head Tilt Media ON) → Video -10s / +10s</li>
+            </ul>
+          </div>
+
+          <div className="space-y-1">
+            <p className="font-medium text-slate-200">Voice Commands</p>
+            <p className="text-[11px] leading-relaxed text-slate-400">
+              <strong className="text-slate-300">Scroll:</strong> Scroll down,
+              Scroll up, Stop scrolling, Go to top, Go to bottom, Scroll faster,
+              Scroll slower
+            </p>
+            <p className="text-[11px] leading-relaxed text-slate-400">
+              <strong className="text-slate-300">Video:</strong> Play video,
+              Pause video, Mute, Unmute, Skip forward, Rewind, Fullscreen, Next
+              video
+            </p>
+            <p className="text-[11px] leading-relaxed text-slate-400">
+              <strong className="text-slate-300">Browser:</strong> Go back, Go
+              forward, Refresh page, Next tab, Previous tab, Close tab, Pause
+              LazyHand, Resume LazyHand
+            </p>
+          </div>
+
+          <div className="border-t border-slate-800 pt-1.5 text-[11px] text-slate-400">
+            Shortcuts: <span className="font-mono text-slate-200">Alt+Shift+P</span>{' '}
+            (Pause/Resume) ·{' '}
+            <span className="font-mono text-slate-200">Alt+Shift+S</span> (Stop)
+          </div>
+        </section>
+      )}
+
       {!onboardingCompleted && (
-        <section className="mb-4 rounded border border-blue-800/60 bg-blue-950/30 p-3 text-xs text-slate-200">
-          <div className="mb-1 flex items-center justify-between font-medium text-blue-300">
+        <section className="mb-3.5 rounded-xl border border-indigo-500/30 bg-indigo-950/25 p-3 text-xs">
+          <div className="mb-1 flex items-center justify-between font-medium text-indigo-300">
             <span>Quick Start</span>
             <button
               type="button"
@@ -709,23 +800,26 @@ export default function App() {
                 setOnboardingCompleted(true);
                 void storageRef.current.update({ onboardingCompleted: true });
               }}
-              className="rounded bg-blue-700 px-2 py-0.5 text-[11px] text-white hover:bg-blue-600"
+              className="rounded-md bg-indigo-600 px-2 py-0.5 text-[11px] text-white hover:bg-indigo-500"
             >
               Got it
             </button>
           </div>
-          <p className="text-slate-300">
-            Choose Head Mode or Voice Mode explicitly to start. Hardware never
-            auto-starts on browser restart.
+          <p className="text-[11px] text-slate-300">
+            Choose Head Mode or Voice Mode to start. Click{' '}
+            <span className="font-mono text-indigo-300">?</span> anytime to view
+            all gestures and voice commands.
           </p>
         </section>
       )}
 
-      <section className="mb-4 space-y-2.5 rounded border border-slate-800 bg-slate-900 p-3">
+      <section className="mb-3.5 space-y-2.5 rounded-xl border border-slate-800/80 bg-slate-900/90 p-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-slate-200">Input Mode</h2>
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Input Mode
+          </h2>
           <span className="font-mono text-[11px] text-slate-400">
-            Preferred: {preferredMode}
+            Default: {preferredMode}
           </span>
         </div>
 
@@ -734,24 +828,34 @@ export default function App() {
             type="button"
             disabled={modeState.isTransitioning || isHeadActive}
             onClick={() => void handleActivateMode('HEAD')}
-            className="rounded bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-500 disabled:opacity-40"
+            className={`rounded-lg px-3 py-2 text-xs font-medium transition ${
+              isHeadActive
+                ? 'border border-emerald-500/40 bg-emerald-950/60 text-emerald-300'
+                : 'bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-40'
+            }`}
           >
-            Head Mode
+            {isHeadActive ? 'Head Active' : 'Head Mode'}
           </button>
+
           <button
             type="button"
             disabled={modeState.isTransitioning || isVoiceActive}
             onClick={() => void handleActivateMode('VOICE')}
-            className="rounded bg-indigo-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
+            className={`rounded-lg px-3 py-2 text-xs font-medium transition ${
+              isVoiceActive
+                ? 'border border-emerald-500/40 bg-emerald-950/60 text-emerald-300'
+                : 'bg-indigo-600 text-white hover:bg-indigo-500 disabled:opacity-40'
+            }`}
           >
-            Voice Mode
+            {isVoiceActive ? 'Voice Active' : 'Voice Mode'}
           </button>
+
           {isPaused ? (
             <button
               type="button"
               disabled={modeState.isTransitioning}
               onClick={() => void modeManagerRef.current?.resume()}
-              className="rounded bg-amber-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-amber-500 disabled:opacity-40"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700 disabled:opacity-40"
             >
               Resume ({modeState.lastInputMode ?? 'IDLE'})
             </button>
@@ -762,28 +866,43 @@ export default function App() {
                 modeState.isTransitioning || (!isHeadActive && !isVoiceActive)
               }
               onClick={() => void modeManagerRef.current?.pause()}
-              className="rounded bg-amber-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-amber-600 disabled:opacity-40"
+              className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40"
             >
               Pause
             </button>
           )}
+
           <button
             type="button"
             disabled={modeState.isTransitioning || modeState.mode === 'IDLE'}
             onClick={() => void modeManagerRef.current?.setMode('IDLE')}
-            className="rounded bg-rose-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-rose-600 disabled:opacity-40"
+            className="rounded-lg border border-rose-500/30 bg-rose-950/50 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-900/60 disabled:opacity-40"
           >
-            Stop (Idle)
+            Stop
           </button>
         </div>
 
         <div className="flex justify-between font-mono text-[11px] text-slate-400">
-          <span>Camera: {isHeadActive ? 'ON' : 'OFF'}</span>
-          <span>Microphone: {isVoiceActive ? 'ON' : 'OFF'}</span>
+          <span>
+            Camera:{' '}
+            <strong
+              className={isHeadActive ? 'text-emerald-400' : 'text-slate-500'}
+            >
+              {isHeadActive ? 'ON' : 'OFF'}
+            </strong>
+          </span>
+          <span>
+            Mic:{' '}
+            <strong
+              className={isVoiceActive ? 'text-emerald-400' : 'text-slate-500'}
+            >
+              {isVoiceActive ? 'ON' : 'OFF'}
+            </strong>
+          </span>
         </div>
 
         {modeState.error && (
-          <div className="space-y-2 rounded bg-rose-950/60 p-2 text-xs text-rose-300">
+          <div className="space-y-2 rounded-lg border border-rose-500/30 bg-rose-950/50 p-2.5 text-xs text-rose-200">
             <p className="break-words">{modeState.error}</p>
             {(cameraStatus === 'denied' ||
               voiceFeedback.micStatus === 'denied' ||
@@ -791,7 +910,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={handleOpenPermissionsTab}
-                className="w-full rounded bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
+                className="w-full rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
               >
                 Grant Camera / Mic Permission in Tab
               </button>
@@ -800,10 +919,62 @@ export default function App() {
         )}
       </section>
 
-      <section className="mb-4 space-y-2.5 rounded border border-slate-800 bg-slate-900 p-3">
+      <section className="mb-3.5 space-y-2.5 rounded-xl border border-slate-800/80 bg-slate-900/90 p-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-slate-200">
-            Voice Control Debug
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Head Tracking
+          </h2>
+          <span className="font-mono text-[11px] text-slate-400">
+            {telemetry ? `${telemetry.fps} fps` : cameraStatus}
+          </span>
+        </div>
+
+        <div className="overflow-hidden rounded-lg border border-slate-800 bg-black">
+          <video
+            ref={videoRef}
+            muted
+            playsInline
+            className="h-28 w-full -scale-x-100 object-cover"
+          />
+        </div>
+
+        {trackingError && (
+          <p className="break-words rounded-lg border border-rose-500/30 bg-rose-950/50 p-2 text-xs text-rose-300">
+            {trackingError}
+          </p>
+        )}
+
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[11px]">
+          <span className="text-slate-400">Face Detected:</span>
+          <span
+            className={`text-right ${
+              telemetry?.faceDetected ? 'text-emerald-400' : 'text-slate-400'
+            }`}
+          >
+            {telemetry ? (telemetry.faceDetected ? 'Yes' : 'No') : '—'}
+          </span>
+
+          <span className="text-slate-400">Pitch / ΔPitch:</span>
+          <span className="text-right text-slate-200">
+            {telemetry?.pose
+              ? `${telemetry.pose.pitch.toFixed(1)}° / ${deltaPitch.toFixed(1)}°`
+              : '—'}
+          </span>
+
+          <span className="text-slate-400">Gesture State:</span>
+          <span className="text-right text-indigo-300">{gestureState}</span>
+
+          <span className="text-slate-400">Last Event:</span>
+          <span className="text-right text-slate-200">
+            {lastGesture ? lastGesture.type : '—'}
+          </span>
+        </div>
+      </section>
+
+      <section className="mb-3.5 space-y-2 rounded-xl border border-slate-800/80 bg-slate-900/90 p-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Voice Control
           </h2>
           <select
             aria-label="Voice language"
@@ -814,7 +985,7 @@ export default function App() {
               setVoiceLanguage(lang);
               void storageRef.current.update({ voiceLanguage: lang });
             }}
-            className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-xs text-slate-200 disabled:opacity-50"
+            className="rounded-md border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-200 disabled:opacity-50"
           >
             {SUPPORTED_VOICE_LANGUAGES.map((lang) => (
               <option key={lang} value={lang}>
@@ -824,128 +995,64 @@ export default function App() {
           </select>
         </div>
 
-        <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-xs">
-          <div className="text-slate-400">Microphone:</div>
-          <div className="text-right text-slate-200">
-            {voiceFeedback.micStatus}
-          </div>
-
-          <div className="text-slate-400">Listening:</div>
-          <div
+        <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[11px]">
+          <span className="text-slate-400">Status:</span>
+          <span
             className={`text-right ${
-              voiceFeedback.isListening ? 'text-emerald-400' : 'text-slate-400'
+              voiceFeedback.isListening ? 'text-emerald-400' : 'text-slate-300'
             }`}
           >
-            {voiceFeedback.isListening ? 'Yes' : 'No'}
-          </div>
+            {voiceFeedback.isListening ? 'Listening' : voiceFeedback.micStatus}
+          </span>
 
-          <div className="text-slate-400">Final Phrase:</div>
-          <div className="truncate text-right text-slate-200">
+          <span className="text-slate-400">Heard:</span>
+          <span className="truncate text-right text-slate-200">
             {voiceFeedback.lastFinalPhrase || '—'}
-          </div>
+          </span>
 
-          <div className="text-slate-400">Matched Command:</div>
-          <div className="text-right text-emerald-400">
+          <span className="text-slate-400">Command:</span>
+          <span className="text-right text-indigo-300">
             {lastVoiceEvent?.command ?? voiceFeedback.matchedCommand ?? '—'}
-          </div>
+          </span>
         </div>
 
         {voiceFeedback.error && (
-          <p className="break-words rounded bg-rose-950/60 p-2 text-xs text-rose-300">
+          <p className="break-words rounded-lg border border-rose-500/30 bg-rose-950/50 p-2 text-xs text-rose-300">
             {voiceFeedback.error}
           </p>
         )}
 
-        <p className="text-[11px] text-slate-400">
-          Privacy: Web Speech API recognition may use remote browser speech
-          services. LazyHand does not store raw audio.
+        <p className="text-[11px] text-slate-500">
+          Web Speech API may use remote browser speech services. No raw audio is
+          stored.
         </p>
       </section>
 
-      <section className="mb-4 space-y-3 rounded border border-slate-800 bg-slate-900 p-3">
-        <h2 className="text-sm font-medium text-slate-200">
-          Head Tracking & Gesture Debug
-        </h2>
-
-        <div className="overflow-hidden rounded border border-slate-800 bg-black">
-          <video
-            ref={videoRef}
-            muted
-            playsInline
-            className="h-32 w-full -scale-x-100 object-cover"
-          />
-        </div>
-
-        {trackingError && (
-          <p className="break-words rounded bg-rose-950/60 p-2 text-xs text-rose-300">
-            {trackingError}
-          </p>
-        )}
-
-        <div className="grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-xs">
-          <div className="text-slate-400">Camera / FPS:</div>
-          <div className="text-right text-slate-200">
-            {cameraStatus} ({telemetry ? telemetry.fps : 0} fps)
-          </div>
-
-          <div className="text-slate-400">Face Detected:</div>
-          <div
-            className={`text-right ${
-              telemetry?.faceDetected ? 'text-emerald-400' : 'text-amber-400'
-            }`}
-          >
-            {telemetry ? (telemetry.faceDetected ? 'Yes' : 'No') : '—'}
-          </div>
-
-          <div className="text-slate-400">Pitch / ΔPitch:</div>
-          <div className="text-right text-slate-200">
-            {telemetry?.pose
-              ? `${telemetry.pose.pitch.toFixed(1)}° / ${deltaPitch.toFixed(1)}°`
-              : '—'}
-          </div>
-
-          <div className="text-slate-400">Yaw / Roll:</div>
-          <div className="text-right text-slate-200">
-            {telemetry?.pose
-              ? `${telemetry.pose.yaw.toFixed(1)}° / ${telemetry.pose.roll.toFixed(1)}°`
-              : '—'}
-          </div>
-
-          <div className="text-slate-400">Gesture State:</div>
-          <div className="text-right text-sky-400">{gestureState}</div>
-
-          <div className="text-slate-400">Last Gesture:</div>
-          <div className="text-right text-emerald-400">
-            {lastGesture ? lastGesture.type : '—'}
-          </div>
-        </div>
-      </section>
-
-      <section className="mb-4 space-y-2.5 rounded border border-slate-800 bg-slate-900 p-3">
+      <section className="mb-3.5 space-y-2.5 rounded-xl border border-slate-800/80 bg-slate-900/90 p-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-slate-200">
-            Calibration & Sensitivity
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Calibration &amp; Tuning
           </h2>
-          <div className="flex gap-2">
+          <div className="flex gap-1.5">
             <button
               type="button"
               disabled={!isHeadActive}
               onClick={handleStartCalibration}
-              className="rounded bg-blue-600 px-2 py-1 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-40"
+              className="rounded-md bg-indigo-600 px-2 py-1 text-[11px] font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
             >
               Calibrate
             </button>
             <button
               type="button"
               onClick={() => void handleResetCalibration()}
-              className="rounded bg-slate-700 px-2 py-1 text-xs font-medium text-white hover:bg-slate-600"
+              className="rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
             >
               Reset
             </button>
           </div>
         </div>
 
-        <p className="text-xs text-slate-300">
+        <p className="text-[11px] text-slate-300">
           {CALIBRATION_INSTRUCTIONS[calibrationStep]}
           {(calibrationStep === 'neutral' ||
             calibrationStep === 'down' ||
@@ -959,7 +1066,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => void handleCaptureCalibrationStep()}
-            className="w-full rounded bg-emerald-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-emerald-500"
+            className="w-full rounded-lg bg-indigo-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-indigo-500"
           >
             {calibrationStep === 'neutral'
               ? 'Capture Neutral'
@@ -973,15 +1080,15 @@ export default function App() {
           <p className="text-xs text-rose-400">{calibrationError}</p>
         )}
 
-        <div className="grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-800 pt-2 font-mono text-xs text-slate-400">
-          <span>Neutral Pitch:</span>
-          <span className="text-right text-slate-200">
-            {profile.neutralPitch.toFixed(1)}°
-          </span>
-        </div>
+        <div className="space-y-1.5 border-t border-slate-800 pt-2">
+          <div className="flex justify-between font-mono text-[11px] text-slate-400">
+            <span>Neutral Pitch</span>
+            <span className="text-slate-200">
+              {profile.neutralPitch.toFixed(1)}°
+            </span>
+          </div>
 
-        <div className="space-y-1.5 pt-1">
-          <label className="block text-xs text-slate-300">
+          <label className="block text-[11px] text-slate-300">
             <div className="flex justify-between">
               <span>Down Threshold</span>
               <span className="font-mono">{gestureConfig.downThresholdDeg}°</span>
@@ -995,11 +1102,11 @@ export default function App() {
               onChange={(e) =>
                 updateGestureSetting('downThresholdDeg', Number(e.target.value))
               }
-              className="w-full accent-blue-500"
+              className="w-full accent-indigo-500"
             />
           </label>
 
-          <label className="block text-xs text-slate-300">
+          <label className="block text-[11px] text-slate-300">
             <div className="flex justify-between">
               <span>Up Threshold</span>
               <span className="font-mono">{gestureConfig.upThresholdDeg}°</span>
@@ -1013,11 +1120,11 @@ export default function App() {
               onChange={(e) =>
                 updateGestureSetting('upThresholdDeg', Number(e.target.value))
               }
-              className="w-full accent-blue-500"
+              className="w-full accent-indigo-500"
             />
           </label>
 
-          <label className="block text-xs text-slate-300">
+          <label className="block text-[11px] text-slate-300">
             <div className="flex justify-between">
               <span>Neutral Tolerance</span>
               <span className="font-mono">
@@ -1036,11 +1143,11 @@ export default function App() {
                   Number(e.target.value)
                 )
               }
-              className="w-full accent-blue-500"
+              className="w-full accent-indigo-500"
             />
           </label>
 
-          <label className="block text-xs text-slate-300">
+          <label className="block text-[11px] text-slate-300">
             <div className="flex justify-between">
               <span>Cooldown</span>
               <span className="font-mono">{gestureConfig.cooldownMs} ms</span>
@@ -1054,14 +1161,14 @@ export default function App() {
               onChange={(e) =>
                 updateGestureSetting('cooldownMs', Number(e.target.value))
               }
-              className="w-full accent-blue-500"
+              className="w-full accent-indigo-500"
             />
           </label>
         </div>
 
-        <div className="space-y-1.5 border-t border-slate-800 pt-2 text-xs text-slate-300">
+        <div className="space-y-1.5 border-t border-slate-800 pt-2 text-[11px] text-slate-300">
           <label className="flex items-center justify-between gap-2">
-            <span>Auto-Reader (gentle tilt slow-scroll)</span>
+            <span>Auto-Reader (gentle tilt scroll)</span>
             <input
               type="checkbox"
               checked={autoReaderEnabled}
@@ -1071,7 +1178,7 @@ export default function App() {
                 autoReaderRef.current?.setEnabled(checked);
                 void storageRef.current.update({ autoReaderEnabled: checked });
               }}
-              className="accent-blue-500"
+              className="accent-indigo-500"
             />
           </label>
 
@@ -1090,7 +1197,7 @@ export default function App() {
                   enableHeadTiltMedia: checked,
                 });
               }}
-              className="accent-blue-500"
+              className="accent-indigo-500"
             />
           </label>
 
@@ -1104,20 +1211,20 @@ export default function App() {
                 setShowHudToast(checked);
                 void storageRef.current.update({ showHudToast: checked });
               }}
-              className="accent-blue-500"
+              className="accent-indigo-500"
             />
           </label>
         </div>
       </section>
 
-      <section className="mb-4 space-y-3 rounded border border-slate-800 bg-slate-900 p-3">
-        <h2 className="text-sm font-medium text-slate-200">
-          Scroll Engine Controls
+      <section className="mb-3.5 space-y-2.5 rounded-xl border border-slate-800/80 bg-slate-900/90 p-3">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+          Scroll Controls &amp; Site Profile
         </h2>
 
         <div className="space-y-2">
-          <label className="block text-xs text-slate-300">
-            <div className="mb-1 flex justify-between">
+          <label className="block text-[11px] text-slate-300">
+            <div className="mb-0.5 flex justify-between">
               <span>Distance</span>
               <span className="font-mono">{distancePx} px</span>
             </div>
@@ -1132,12 +1239,12 @@ export default function App() {
                 setDistancePx(next);
                 void storageRef.current.update({ scrollDistancePx: next });
               }}
-              className="w-full accent-blue-500"
+              className="w-full accent-indigo-500"
             />
           </label>
 
-          <label className="block text-xs text-slate-300">
-            <div className="mb-1 flex justify-between">
+          <label className="block text-[11px] text-slate-300">
+            <div className="mb-0.5 flex justify-between">
               <span>Speed</span>
               <span className="font-mono">{speed} / 5</span>
             </div>
@@ -1152,7 +1259,7 @@ export default function App() {
                 setSpeed(next);
                 void storageRef.current.update({ scrollSpeed: next });
               }}
-              className="w-full accent-blue-500"
+              className="w-full accent-indigo-500"
             />
           </label>
         </div>
@@ -1161,28 +1268,28 @@ export default function App() {
           <button
             type="button"
             onClick={() => void handleScrollAction('SCROLL_UP')}
-            className="rounded bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
+            className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700"
           >
             Scroll Up
           </button>
           <button
             type="button"
             onClick={() => void handleScrollAction('SCROLL_DOWN')}
-            className="rounded bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
+            className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700"
           >
             Scroll Down
           </button>
           <button
             type="button"
             onClick={() => void handleScrollAction('SCROLL_TOP')}
-            className="rounded bg-slate-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-600"
+            className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
           >
             Go to Top
           </button>
           <button
             type="button"
             onClick={() => void handleScrollAction('SCROLL_BOTTOM')}
-            className="rounded bg-slate-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-slate-600"
+            className="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
           >
             Go to Bottom
           </button>
@@ -1191,21 +1298,21 @@ export default function App() {
         <button
           type="button"
           onClick={() => void handleScrollAction('STOP_SCROLLING')}
-          className="w-full rounded bg-rose-700 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-rose-600"
+          className="w-full rounded-lg border border-rose-500/30 bg-rose-950/50 px-2.5 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-900/60"
         >
           Stop Scrolling
         </button>
 
         <div className="space-y-1.5 border-t border-slate-800 pt-2 text-xs">
-          <div className="flex items-center justify-between text-slate-400">
+          <div className="flex items-center justify-between text-[11px] text-slate-400">
             <span className="truncate font-mono">
-              Site: {activeHostname ?? '—'}
+              Site: {activeHostname ?? 'Restricted / Chrome page'}
               {activeHostname && siteProfiles[activeHostname] ? ' (custom)' : ''}
             </span>
             <button
               type="button"
               onClick={() => void handleRefreshSite()}
-              className="rounded bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
+              className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
             >
               Detect
             </button>
@@ -1215,7 +1322,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => void handleSaveSiteProfile()}
-                className="flex-1 rounded bg-slate-700 px-2 py-1 text-[11px] font-medium text-white hover:bg-slate-600"
+                className="flex-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
               >
                 Save for Site
               </button>
@@ -1223,7 +1330,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => void handleClearSiteProfile()}
-                  className="rounded bg-slate-800 px-2 py-1 text-[11px] text-rose-300 hover:bg-slate-700"
+                  className="rounded-md border border-rose-500/30 bg-rose-950/40 px-2 py-1 text-[11px] text-rose-300 hover:bg-rose-900/50"
                 >
                   Clear
                 </button>
@@ -1233,7 +1340,7 @@ export default function App() {
         </div>
 
         <p
-          className={`break-words text-xs ${
+          className={`break-words text-[11px] ${
             scrollStatus.status === 'success'
               ? 'text-emerald-400'
               : scrollStatus.status === 'error'
@@ -1245,83 +1352,79 @@ export default function App() {
         </p>
       </section>
 
-      <section className="mb-4 space-y-2 rounded border border-slate-800 bg-slate-900 p-3 text-xs">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-slate-200">
-            Keyboard Shortcuts & Reset
-          </h2>
-          <button
-            type="button"
-            onClick={() => void handleResetAllSettings()}
-            className="rounded bg-slate-700 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-slate-600"
-          >
-            Reset Defaults
-          </button>
-        </div>
-        <div className="grid grid-cols-2 gap-1 font-mono text-[11px] text-slate-300">
-          <span className="text-slate-400">Pause / Resume:</span>
-          <span className="text-right">Alt+Shift+P</span>
-          <span className="text-slate-400">Stop Mode (Idle):</span>
-          <span className="text-right">Alt+Shift+S</span>
-        </div>
-        <p className="text-[11px] text-slate-400">
-          Customize shortcuts at chrome://extensions/shortcuts
-        </p>
-      </section>
+      <details className="rounded-xl border border-slate-800/80 bg-slate-900/60 p-3 text-xs">
+        <summary className="cursor-pointer select-none text-xs font-medium text-slate-400 hover:text-slate-200">
+          Shortcuts, Diagnostics &amp; Reset
+        </summary>
 
-      <section className="space-y-3">
-        <div className="rounded border border-slate-800 bg-slate-900 p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-medium text-slate-200">
-              Background Service Worker
-            </h2>
+        <div className="mt-3 space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="font-mono text-[11px] text-slate-400">
+              Pause: <span className="text-slate-200">Alt+Shift+P</span> · Stop:{' '}
+              <span className="text-slate-200">Alt+Shift+S</span>
+            </div>
             <button
               type="button"
-              onClick={() => void handlePingBackground()}
-              className="rounded bg-slate-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-600"
+              onClick={() => void handleResetAllSettings()}
+              className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
             >
-              Ping
+              Reset All
             </button>
           </div>
-          <p
-            className={`text-xs ${
-              bgStatus.status === 'success'
-                ? 'text-emerald-400'
-                : bgStatus.status === 'error'
-                  ? 'text-rose-400'
-                  : 'text-slate-400'
-            }`}
-          >
-            {bgStatus.message}
-          </p>
-        </div>
 
-        <div className="rounded border border-slate-800 bg-slate-900 p-3">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-medium text-slate-200">
-              Active Tab Content Script
-            </h2>
-            <button
-              type="button"
-              onClick={() => void handlePingContent()}
-              className="rounded bg-slate-700 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-600"
+          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-[11px] font-medium text-slate-300">
+                Background Service Worker
+              </span>
+              <button
+                type="button"
+                onClick={() => void handlePingBackground()}
+                className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
+              >
+                Ping
+              </button>
+            </div>
+            <p
+              className={`text-[11px] ${
+                bgStatus.status === 'success'
+                  ? 'text-emerald-400'
+                  : bgStatus.status === 'error'
+                    ? 'text-rose-400'
+                    : 'text-slate-400'
+              }`}
             >
-              Ping
-            </button>
+              {bgStatus.message}
+            </p>
           </div>
-          <p
-            className={`break-words text-xs ${
-              contentStatus.status === 'success'
-                ? 'text-emerald-400'
-                : contentStatus.status === 'error'
-                  ? 'text-rose-400'
-                  : 'text-slate-400'
-            }`}
-          >
-            {contentStatus.message}
-          </p>
+
+          <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-2.5">
+            <div className="mb-1 flex items-center justify-between">
+              <span className="text-[11px] font-medium text-slate-300">
+                Active Tab Content Script
+              </span>
+              <button
+                type="button"
+                onClick={() => void handlePingContent()}
+                className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
+              >
+                Ping
+              </button>
+            </div>
+            <p
+              className={`break-words text-[11px] ${
+                contentStatus.status === 'success'
+                  ? 'text-emerald-400'
+                  : contentStatus.status === 'error'
+                    ? 'text-rose-400'
+                    : 'text-slate-400'
+              }`}
+            >
+              {contentStatus.message}
+            </p>
+          </div>
         </div>
-      </section>
+      </details>
     </main>
   );
 }

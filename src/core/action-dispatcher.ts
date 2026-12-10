@@ -197,10 +197,18 @@ export async function dispatchScrollAction(
           payload: outgoingPayload,
         });
       } catch (injectError) {
-        logger.warn(
-          'Fallback content script injection failed.',
-          formatError(injectError)
-        );
+        const injectMsg = formatError(injectError);
+        logger.warn('Fallback content script injection failed.', injectMsg);
+        if (
+          injectMsg.toLowerCase().includes('cannot access') ||
+          injectMsg.toLowerCase().includes('restricted')
+        ) {
+          return {
+            ok: false,
+            error:
+              'This page is restricted by Chrome (e.g. chrome:// or Web Store) and cannot be controlled.',
+          };
+        }
       }
     }
 
